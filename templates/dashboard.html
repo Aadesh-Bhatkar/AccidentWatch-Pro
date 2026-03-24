@@ -1,0 +1,888 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>AccidentWatch Pro — AI Traffic Intelligence</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Orbitron:wght@400;500;600;700;900&family=IBM+Plex+Mono:wght@300;400;500;600&family=IBM+Plex+Sans:wght@300;400;500;600&display=swap" rel="stylesheet">
+<script src="https://cdn.socket.io/4.7.4/socket.io.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.0/dist/chart.umd.min.js"></script>
+<style>
+/* ══════════════════════════════════════════════
+   ACCIDENTWATCH PRO — MILITARY COMMAND CENTER
+   Dark tactical. Amber accents. Scan-line depth.
+   Feels like a real traffic operations center.
+══════════════════════════════════════════════ */
+:root {
+  --ink:      #050709;
+  --dark:     #080c12;
+  --panel:    #0c1118;
+  --surface:  #111820;
+  --raised:   #161f2a;
+  --border:   rgba(255,255,255,0.06);
+  --border2:  rgba(255,255,255,0.10);
+  --amber:    #f59e0b;
+  --amber2:   rgba(245,158,11,0.12);
+  --amber3:   rgba(245,158,11,0.06);
+  --red:      #ef4444;
+  --red2:     rgba(239,68,68,0.12);
+  --green:    #10b981;
+  --green2:   rgba(16,185,129,0.10);
+  --blue:     #3b82f6;
+  --blue2:    rgba(59,130,246,0.10);
+  --cyan:     #06b6d4;
+  --cyan2:    rgba(6,182,212,0.10);
+  --text:     #cbd5e1;
+  --muted:    #475569;
+  --muted2:   #2d3748;
+  --mono:     'IBM Plex Mono', monospace;
+  --display:  'Orbitron', sans-serif;
+  --body:     'IBM Plex Sans', sans-serif;
+}
+
+*, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+html, body { height: 100%; overflow: hidden; }
+body {
+  font-family: var(--body);
+  background: var(--ink);
+  color: var(--text);
+  display: flex;
+  flex-direction: column;
+}
+
+/* Scan-line + noise overlay */
+body::before {
+  content: '';
+  position: fixed; inset: 0; pointer-events: none; z-index: 9998;
+  background:
+    repeating-linear-gradient(0deg, transparent, transparent 2px,
+      rgba(0,0,0,0.025) 2px, rgba(0,0,0,0.025) 3px);
+}
+
+/* Corner brackets decoration */
+.corner-box {
+  position: relative;
+}
+.corner-box::before, .corner-box::after {
+  content: '';
+  position: absolute;
+  width: 8px; height: 8px;
+  border-color: var(--amber);
+  border-style: solid;
+  opacity: 0.5;
+}
+.corner-box::before { top: 0; left: 0; border-width: 1px 0 0 1px; }
+.corner-box::after  { top: 0; right: 0; border-width: 1px 1px 0 0; }
+
+/* ── HEADER ──────────────────────────────────── */
+header {
+  height: 56px; min-height: 56px; flex-shrink: 0;
+  display: flex; align-items: center;
+  padding: 0 20px; gap: 0;
+  background: var(--dark);
+  border-bottom: 1px solid var(--border);
+  position: relative; z-index: 100;
+}
+
+/* Amber top accent line */
+header::before {
+  content: '';
+  position: absolute; top: 0; left: 0; right: 0;
+  height: 2px;
+  background: linear-gradient(90deg, transparent, var(--amber), transparent);
+}
+
+.logo {
+  display: flex; align-items: center; gap: 12px;
+  margin-right: 24px;
+}
+
+.logo-mark {
+  width: 36px; height: 36px;
+  background: var(--amber2);
+  border: 1px solid var(--amber);
+  border-radius: 6px;
+  display: flex; align-items: center; justify-content: center;
+  font-size: 18px;
+  animation: logo-pulse 4s ease-in-out infinite;
+}
+@keyframes logo-pulse {
+  0%,100% { box-shadow: 0 0 0 0 rgba(245,158,11,0.3); }
+  50%      { box-shadow: 0 0 12px 3px rgba(245,158,11,0.15); }
+}
+
+.logo-text { line-height: 1; }
+.logo-name {
+  font-family: var(--display);
+  font-size: 14px; font-weight: 700;
+  letter-spacing: 2px;
+  color: var(--amber);
+}
+.logo-sub {
+  font-family: var(--mono);
+  font-size: 9px; color: var(--muted);
+  letter-spacing: 2px; text-transform: uppercase;
+  margin-top: 2px;
+}
+
+.hsep { width: 1px; height: 28px; background: var(--border); margin: 0 14px; }
+
+.hpill {
+  display: flex; align-items: center; gap: 6px;
+  font-family: var(--mono); font-size: 10px;
+  border: 1px solid var(--border2);
+  border-radius: 4px; padding: 4px 10px;
+  letter-spacing: 1px;
+}
+.hpill.live  { border-color: var(--green); background: var(--green2); color: var(--green); }
+.hpill.gpu   { border-color: var(--cyan); background: var(--cyan2); color: var(--cyan); }
+.hpill.loc   { border-color: var(--amber); background: var(--amber3); color: var(--amber); }
+
+.pulse-dot {
+  width: 6px; height: 6px; border-radius: 50%;
+  background: currentColor;
+  animation: pulse-dot 1.5s ease-in-out infinite;
+}
+@keyframes pulse-dot { 0%,100%{opacity:1} 50%{opacity:.2} }
+
+.hstat {
+  font-family: var(--mono); font-size: 10px;
+  color: var(--muted); letter-spacing: 1px;
+}
+.hstat b { color: var(--text); font-weight: 500; }
+
+.ml { margin-left: auto; }
+
+#hdr-time {
+  font-family: var(--display);
+  font-size: 14px; font-weight: 500;
+  color: var(--amber); letter-spacing: 2px;
+}
+
+.hbtn {
+  display: flex; align-items: center; gap: 6px;
+  font-family: var(--mono); font-size: 10px; letter-spacing: 1px;
+  border: 1px solid var(--border2); border-radius: 4px;
+  background: none; color: var(--text);
+  padding: 5px 12px; cursor: pointer;
+  transition: all .2s; text-transform: uppercase;
+}
+.hbtn:hover { background: var(--raised); border-color: var(--border2); }
+.hbtn.alert { border-color: var(--red); color: var(--red); background: var(--red2); }
+.hbtn.alert:hover { background: var(--red); color: #fff; }
+
+/* ── MAIN GRID ───────────────────────────────── */
+.main {
+  flex: 1; display: grid; overflow: hidden;
+  grid-template-columns: 1fr 1fr 280px;
+  grid-template-rows: 90px 1fr;
+  gap: 8px; padding: 8px;
+}
+
+/* ── STAT CARDS ──────────────────────────────── */
+.stat-row {
+  grid-column: 1 / -1;
+  display: grid; grid-template-columns: repeat(6, 1fr);
+  gap: 8px;
+}
+
+.sc {
+  background: var(--panel);
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  padding: 12px 14px;
+  position: relative; overflow: hidden;
+  transition: border-color .2s, transform .1s;
+  cursor: default;
+}
+.sc:hover { border-color: var(--border2); transform: translateY(-1px); }
+
+/* Top accent bar */
+.sc::before {
+  content: '';
+  position: absolute; top: 0; left: 0; right: 0;
+  height: 1px;
+}
+.sc.a::before { background: var(--amber); }
+.sc.r::before { background: var(--red); }
+.sc.g::before { background: var(--green); }
+.sc.b::before { background: var(--blue); }
+.sc.c::before { background: var(--cyan); }
+.sc.m::before { background: #8b5cf6; }
+
+.sc-lbl {
+  font-family: var(--mono); font-size: 9px;
+  text-transform: uppercase; letter-spacing: 1.5px;
+  color: var(--muted); margin-bottom: 6px;
+}
+.sc-val {
+  font-family: var(--display); font-size: 24px;
+  font-weight: 700; line-height: 1;
+  letter-spacing: -0.5px;
+  transition: all .3s;
+}
+.sc.a .sc-val { color: var(--amber); }
+.sc.r .sc-val { color: var(--red); }
+.sc.g .sc-val { color: var(--green); }
+.sc.b .sc-val { color: var(--blue); }
+.sc.c .sc-val { color: var(--cyan); }
+.sc.m .sc-val { color: #8b5cf6; font-size: 14px; padding-top: 5px; }
+.sc-sub {
+  font-family: var(--mono); font-size: 9px;
+  color: var(--muted); margin-top: 4px;
+  white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+}
+
+@keyframes val-pop { 0%{transform:scale(1.1);opacity:.6} 100%{transform:scale(1);opacity:1} }
+.popping .sc-val { animation: val-pop .3s ease-out; }
+
+/* ── PANEL BASE ──────────────────────────────── */
+.panel {
+  background: var(--panel);
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  overflow: hidden; display: flex; flex-direction: column;
+}
+
+.ph {
+  display: flex; align-items: center; justify-content: space-between;
+  padding: 8px 14px;
+  border-bottom: 1px solid var(--border);
+  font-family: var(--mono); font-size: 9px;
+  text-transform: uppercase; letter-spacing: 1.5px;
+  color: var(--muted); flex-shrink: 0;
+}
+.ph-badge {
+  background: var(--raised); border: 1px solid var(--border);
+  border-radius: 3px; padding: 1px 7px; font-size: 9px;
+}
+
+/* ── VIDEO PANEL ─────────────────────────────── */
+.video-panel { grid-row: 2; }
+
+.vtabs {
+  display: flex; border-bottom: 1px solid var(--border); flex-shrink: 0;
+}
+.vtab {
+  flex: 1; padding: 8px; text-align: center;
+  font-family: var(--mono); font-size: 9px;
+  text-transform: uppercase; letter-spacing: 1px;
+  cursor: pointer; color: var(--muted);
+  background: none; border: none;
+  border-bottom: 2px solid transparent;
+  transition: all .2s;
+}
+.vtab.active { color: var(--amber); border-bottom-color: var(--amber); background: var(--amber3); }
+.vtab:hover:not(.active) { color: var(--text); }
+
+.vwrap {
+  flex: 1; position: relative; overflow: hidden; background: #000;
+}
+.vwrap img { width: 100%; height: 100%; object-fit: contain; display: block; }
+
+/* Accident overlay effects */
+.acc-border {
+  display: none; position: absolute; inset: 0;
+  pointer-events: none; z-index: 5;
+  border: 3px solid var(--red);
+  animation: border-flicker .35s steps(1) infinite;
+}
+.acc-border.on { display: block; }
+@keyframes border-flicker { 0%,100%{opacity:1} 50%{opacity:0} }
+
+.acc-banner {
+  display: none; position: absolute; top: 0; left: 0; right: 0; z-index: 6;
+  background: linear-gradient(90deg, #7f1d1d, #450a0a);
+  padding: 10px 16px;
+  font-family: var(--mono); font-size: 11px; font-weight: 600;
+  letter-spacing: 1px; text-transform: uppercase;
+  align-items: center; gap: 10px;
+  border-bottom: 1px solid var(--red);
+}
+.acc-banner.on { display: flex; animation: banner-drop .25s ease; }
+@keyframes banner-drop { from{transform:translateY(-100%)} to{transform:translateY(0)} }
+.acc-sev-badge {
+  background: rgba(255,255,255,.12); border-radius: 3px;
+  padding: 2px 8px; font-size: 9px; letter-spacing: 1.5px;
+}
+.acc-time-badge { margin-left: auto; font-size: 9px; color: rgba(255,255,255,.5); }
+
+/* Source control strip */
+.vsrc {
+  padding: 8px 12px; flex-shrink: 0;
+  display: flex; flex-direction: column; gap: 6px;
+  border-top: 1px solid var(--border);
+}
+.vsrc-row { display: flex; align-items: center; gap: 8px; }
+.vsrc-lbl { font-family: var(--mono); font-size: 9px; color: var(--muted); white-space: nowrap; letter-spacing: 1px; text-transform: uppercase; }
+.path-in {
+  flex: 1; background: var(--raised); border: 1px solid var(--border);
+  border-radius: 4px; color: var(--text); font-family: var(--mono);
+  font-size: 9px; padding: 5px 8px; outline: none; letter-spacing: 0.5px;
+}
+.path-in:focus { border-color: var(--amber); }
+.path-in::placeholder { color: var(--muted2); }
+
+.ubtn {
+  font-family: var(--mono); font-size: 9px; letter-spacing: 1px;
+  text-transform: uppercase; border-radius: 4px; padding: 5px 10px;
+  cursor: pointer; transition: all .15s; white-space: nowrap; border: 1px solid;
+}
+.ubtn.amber { border-color: var(--amber); color: var(--amber); background: var(--amber3); }
+.ubtn.amber:hover { background: var(--amber); color: #000; }
+.ubtn.green { border-color: var(--green); color: var(--green); background: var(--green2); }
+.ubtn.green:hover { background: var(--green); color: #000; }
+.ubtn.ghost { border-color: var(--border2); color: var(--muted); background: none; }
+.ubtn.ghost:hover { background: var(--raised); color: var(--text); }
+
+.upload-bar-wrap { display: none; height: 2px; background: var(--raised); border-radius: 1px; overflow: hidden; }
+.upload-bar-wrap.show { display: block; }
+.upload-bar { height: 100%; width: 0; background: var(--amber); border-radius: 1px; transition: width .3s; }
+
+#vsrc-status { font-family: var(--mono); font-size: 9px; color: var(--green); letter-spacing: 0.5px; }
+
+.vfoot {
+  padding: 6px 14px; display: flex; align-items: center; gap: 10px;
+  border-top: 1px solid var(--border); flex-shrink: 0;
+  font-family: var(--mono); font-size: 9px;
+}
+.vfoot-live { color: var(--green); display: flex; align-items: center; gap: 5px; }
+.vfoot-right { margin-left: auto; display: flex; gap: 14px; color: var(--muted); }
+
+/* ── RIGHT COLUMN ────────────────────────────── */
+.right-col { grid-row: 2; display: flex; flex-direction: column; gap: 8px; overflow: hidden; }
+.chart-box { padding: 10px 12px; flex-shrink: 0; }
+.chart-box canvas { max-height: 100px; }
+
+.bkdn-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 5px; padding: 8px 12px; }
+.bkdn-item {
+  display: flex; align-items: center; justify-content: space-between;
+  background: var(--raised); border: 1px solid var(--border);
+  border-radius: 4px; padding: 6px 10px;
+  font-family: var(--mono); font-size: 9px;
+}
+.bkdn-n { color: var(--muted); text-transform: uppercase; letter-spacing: 1px; }
+.bkdn-v { color: var(--text); font-weight: 600; }
+
+.cong-wrap { padding: 0 12px 10px; }
+.cong-lbl { font-family: var(--mono); font-size: 9px; color: var(--muted); display: flex; justify-content: space-between; margin-bottom: 5px; letter-spacing: 1px; text-transform: uppercase; }
+.cong-track { height: 3px; background: var(--raised); border-radius: 2px; overflow: hidden; }
+.cong-fill { height: 100%; border-radius: 2px; transition: width .5s, background .5s; }
+
+/* ── SIDEBAR ─────────────────────────────────── */
+.sidebar { grid-row: 2; display: flex; flex-direction: column; gap: 8px; overflow: hidden; }
+
+.inc-list { overflow-y: auto; flex: 1; }
+.inc-list::-webkit-scrollbar { width: 3px; }
+.inc-list::-webkit-scrollbar-thumb { background: var(--border2); border-radius: 2px; }
+
+.inc-item {
+  padding: 10px 14px; border-bottom: 1px solid var(--border);
+  cursor: pointer; transition: background .12s;
+}
+.inc-item:hover { background: var(--raised); }
+.inc-item:last-child { border-bottom: none; }
+
+.inc-top { display: flex; align-items: center; gap: 7px; margin-bottom: 4px; }
+
+.sev-badge {
+  font-family: var(--mono); font-size: 8px; font-weight: 600;
+  padding: 2px 7px; border-radius: 3px;
+  text-transform: uppercase; letter-spacing: 1px;
+}
+.sev-1 { background: rgba(234,179,8,.12); color: #eab308; border: 1px solid rgba(234,179,8,.25); }
+.sev-2 { background: var(--amber3); color: var(--amber); border: 1px solid rgba(245,158,11,.3); }
+.sev-3 { background: var(--red2); color: var(--red); border: 1px solid rgba(239,68,68,.3); }
+
+.inc-veh { font-size: 11px; color: var(--text); font-family: var(--body); }
+.inc-time { margin-left: auto; font-family: var(--mono); font-size: 9px; color: var(--muted); }
+.inc-meta { font-family: var(--mono); font-size: 9px; color: var(--muted); margin-bottom: 4px; line-height: 1.6; }
+
+.ilink {
+  display: inline-flex; align-items: center; gap: 3px;
+  font-family: var(--mono); font-size: 8px; letter-spacing: 0.5px;
+  color: var(--cyan); border: 1px solid rgba(6,182,212,.2);
+  border-radius: 3px; padding: 2px 7px;
+  background: var(--cyan2); text-decoration: none;
+  transition: all .15s; text-transform: uppercase;
+}
+.ilink:hover { background: var(--cyan); color: #000; }
+.ilink.amber { color: var(--amber); border-color: rgba(245,158,11,.2); background: var(--amber3); }
+.ilink.amber:hover { background: var(--amber); color: #000; }
+
+.empty-state {
+  padding: 28px; text-align: center;
+  font-family: var(--mono); font-size: 10px; color: var(--muted2);
+  line-height: 2; text-transform: uppercase; letter-spacing: 1px;
+}
+
+/* ── TOAST ───────────────────────────────────── */
+#toast {
+  display: none; position: fixed; bottom: 16px; right: 16px; z-index: 9000;
+  background: var(--panel); border: 1px solid var(--red);
+  border-radius: 8px; padding: 14px 16px; width: 300px;
+  box-shadow: 0 8px 32px rgba(0,0,0,.8), 0 0 0 1px rgba(239,68,68,.2);
+  animation: toast-slide .3s cubic-bezier(.34,1.56,.64,1);
+}
+#toast.on { display: block; }
+@keyframes toast-slide { from{transform:translateX(120%);opacity:0} to{transform:translateX(0);opacity:1} }
+.toast-head { display: flex; align-items: center; gap: 8px; margin-bottom: 8px; }
+.toast-title { font-family: var(--display); font-size: 12px; color: var(--red); letter-spacing: 1px; }
+.toast-body { font-family: var(--mono); font-size: 10px; color: var(--muted); line-height: 1.7; }
+.toast-map { margin-top: 8px; }
+
+/* ── FULL SCREEN FLASH ───────────────────────── */
+#flash {
+  display: none; position: fixed; inset: 0;
+  pointer-events: none; z-index: 9997;
+  background: rgba(239,68,68,.08);
+  animation: full-flash .15s ease-out 4;
+}
+#flash.on { display: block; }
+@keyframes full-flash { 0%{opacity:1} 100%{opacity:0} }
+</style>
+</head>
+<body>
+
+<!-- ═══════ HEADER ══════════════════════════════ -->
+<header>
+  <div class="logo">
+    <div class="logo-mark">🚨</div>
+    <div class="logo-text">
+      <div class="logo-name">AccidentWatch</div>
+      <div class="logo-sub">AI Traffic Intelligence System</div>
+    </div>
+  </div>
+
+  <div class="hpill live"><div class="pulse-dot"></div>LIVE</div>
+  <div class="hpill gpu"><div class="pulse-dot" style="animation-duration:3s"></div>{{ device }}</div>
+  <div class="hpill loc">📍 {{ location.name }}</div>
+
+  <div class="hsep"></div>
+  <span class="hstat">FPS <b id="hfps">—</b></span>
+  <div class="hsep"></div>
+  <span class="hstat">FRAME <b id="hframe">0</b></span>
+  <div class="hsep"></div>
+  <span class="hstat">MODEL <b>{{ model }}</b></span>
+  <div class="hsep"></div>
+  <span class="hstat">{{ location.lat }}°N {{ location.lng }}°E</span>
+
+  <div class="ml" style="display:flex;align-items:center;gap:8px">
+    <div id="hdr-time"></div>
+    <button class="hbtn alert" onclick="fireTest()">⚡ TEST ALERT</button>
+    <button class="hbtn" onclick="clearAll()" style="border-color:var(--muted);color:var(--muted)">CLEAR</button>
+  </div>
+</header>
+
+<!-- ═══════ MAIN ════════════════════════════════ -->
+<div class="main">
+
+  <!-- STAT CARDS -->
+  <div class="stat-row">
+    <div class="sc a" id="sc-v">
+      <div class="sc-lbl">Vehicles Active</div>
+      <div class="sc-val" id="sv-v">0</div>
+      <div class="sc-sub" id="sv-cong">Clear traffic</div>
+    </div>
+    <div class="sc r" id="sc-a">
+      <div class="sc-lbl">Incidents</div>
+      <div class="sc-val" id="sv-a">0</div>
+      <div class="sc-sub">total detected</div>
+    </div>
+    <div class="sc g" id="sc-s">
+      <div class="sc-lbl">Avg Speed</div>
+      <div class="sc-val" id="sv-s">0</div>
+      <div class="sc-sub" id="sv-ms">Max: 0 km/h</div>
+    </div>
+    <div class="sc b" id="sc-f">
+      <div class="sc-lbl">Processing FPS</div>
+      <div class="sc-val" id="sv-f">—</div>
+      <div class="sc-sub" id="sv-dev">{{ device }}</div>
+    </div>
+    <div class="sc c">
+      <div class="sc-lbl">Camera ID</div>
+      <div class="sc-val" style="font-size:14px;padding-top:6px;letter-spacing:1px">{{ location.cam_id }}</div>
+      <div class="sc-sub" id="sv-src">Live Camera</div>
+    </div>
+    <div class="sc m">
+      <div class="sc-lbl">Location</div>
+      <div class="sc-val">{{ location.lat }}°N</div>
+      <div class="sc-sub">{{ location.lng }}°E · {{ location.name.split(',')[0] }}</div>
+    </div>
+  </div>
+
+  <!-- VIDEO PANEL -->
+  <div class="panel video-panel">
+    <div class="vtabs">
+      <button class="vtab active" onclick="switchFeed('live',this)">▶ LIVE FEED</button>
+      <button class="vtab" onclick="switchFeed('heatmap',this)">◈ HEATMAP</button>
+    </div>
+    <div class="vwrap">
+      <div class="acc-border" id="acc-border"></div>
+      <div class="acc-banner" id="acc-banner">
+        <div class="pulse-dot" style="background:var(--red);animation-duration:.5s;width:8px;height:8px"></div>
+        <span id="banner-msg">ACCIDENT DETECTED</span>
+        <span class="acc-sev-badge" id="banner-sev">MODERATE</span>
+        <span class="acc-time-badge" id="banner-t"></span>
+      </div>
+      <img id="vimg" src="/video_feed" alt="Feed">
+    </div>
+
+    <div class="vsrc">
+      <div class="vsrc-row">
+        <span class="vsrc-lbl">Source</span>
+        <input type="file" id="vid-file" accept="video/*" style="display:none" onchange="uploadVideo(this)">
+        <button class="ubtn amber" onclick="document.getElementById('vid-file').click()">Upload Video</button>
+        <button class="ubtn green" onclick="switchWebcam()">Webcam</button>
+        <span id="vsrc-status"></span>
+      </div>
+      <div class="upload-bar-wrap" id="ubar-wrap"><div class="upload-bar" id="ubar"></div></div>
+      <div class="vsrc-row">
+        <span class="vsrc-lbl">Path</span>
+        <input type="text" class="path-in" id="path-in"
+               placeholder="C:\Users\...\accident.mp4  or  press Use after entering path">
+        <button class="ubtn ghost" onclick="useLocalPath()">Use</button>
+      </div>
+    </div>
+
+    <div class="vfoot">
+      <span class="vfoot-live"><div class="pulse-dot"></div>ACTIVE</span>
+      <div class="vfoot-right">
+        <span id="vf-v">Vehicles: 0</span>
+        <span id="vf-a">Incidents: 0</span>
+        <span id="vf-fr">Frame: 0</span>
+      </div>
+    </div>
+  </div>
+
+  <!-- RIGHT COLUMN -->
+  <div class="right-col">
+
+    <div class="panel" style="flex:0 0 auto">
+      <div class="ph">Speed Trend <span class="ph-badge">Live</span></div>
+      <div class="chart-box" style="height:110px">
+        <canvas id="speedChart"></canvas>
+      </div>
+    </div>
+
+    <div class="panel" style="flex:0 0 auto">
+      <div class="ph">Accident Score <span class="ph-badge">Real-time</span></div>
+      <div class="chart-box" style="height:110px">
+        <canvas id="scoreChart"></canvas>
+      </div>
+    </div>
+
+    <div class="panel" style="flex:1">
+      <div class="ph">Vehicle Breakdown</div>
+      <div class="bkdn-grid">
+        <div class="bkdn-item"><span class="bkdn-n">Cars</span><span class="bkdn-v" id="bc-car">0</span></div>
+        <div class="bkdn-item"><span class="bkdn-n">Trucks</span><span class="bkdn-v" id="bc-truck">0</span></div>
+        <div class="bkdn-item"><span class="bkdn-n">Bikes</span><span class="bkdn-v" id="bc-motorcycle">0</span></div>
+        <div class="bkdn-item"><span class="bkdn-n">Buses</span><span class="bkdn-v" id="bc-bus">0</span></div>
+      </div>
+      <div class="cong-wrap">
+        <div class="cong-lbl"><span>Congestion Level</span><span id="cong-val">Clear</span></div>
+        <div class="cong-track"><div class="cong-fill" id="cong-fill" style="width:4%;background:var(--green)"></div></div>
+      </div>
+    </div>
+
+  </div>
+
+  <!-- SIDEBAR -->
+  <div class="sidebar">
+    <div class="panel" style="flex:1;display:flex;flex-direction:column">
+      <div class="ph">
+        Incident Log
+        <span class="ph-badge" id="inc-badge">0 Events</span>
+      </div>
+      <div class="inc-list" id="inc-list">
+        <div class="empty-state" id="empty-msg">
+          No incidents<br>System monitoring...
+        </div>
+      </div>
+    </div>
+  </div>
+
+</div>
+
+<div id="flash"></div>
+
+<div id="toast">
+  <div class="toast-head">
+    <div class="pulse-dot" style="background:var(--red);animation-duration:.5s;width:8px;height:8px"></div>
+    <div class="toast-title" id="t-title">ACCIDENT DETECTED</div>
+  </div>
+  <div class="toast-body" id="t-body"></div>
+  <div class="toast-map" id="t-map"></div>
+</div>
+
+<script>
+// ═══════════════════════════════════════════
+//  CHARTS
+// ═══════════════════════════════════════════
+const socket = io();
+let incCount = 0, lastScore = 0;
+const N = 50;
+const sBuf = Array(N).fill(0);
+const aBuf = Array(N).fill(0);
+
+function mkChart(id, color) {
+  return new Chart(document.getElementById(id).getContext('2d'), {
+    type: 'line',
+    data: {
+      labels: Array(N).fill(''),
+      datasets: [{
+        data: Array(N).fill(0),
+        borderColor: color,
+        backgroundColor: color.replace(')', ', 0.05)').replace('rgb', 'rgba'),
+        borderWidth: 1.5, fill: true, tension: 0.4, pointRadius: 0
+      }]
+    },
+    options: {
+      responsive: true, maintainAspectRatio: false, animation: false,
+      plugins: { legend: { display: false }, tooltip: { enabled: false } },
+      scales: {
+        x: { display: false },
+        y: {
+          min: 0,
+          grid: { color: 'rgba(255,255,255,0.04)' },
+          ticks: { color: '#475569', font: { family: 'IBM Plex Mono', size: 8 }, maxTicksLimit: 3 }
+        }
+      }
+    }
+  });
+}
+const spChart = mkChart('speedChart', '#f59e0b');
+const scChart = mkChart('scoreChart', '#ef4444');
+spChart.data.datasets[0].data = [...sBuf]; spChart.update('none');
+scChart.data.datasets[0].data = [...aBuf]; scChart.update('none');
+
+// ═══════════════════════════════════════════
+//  SOCKET EVENTS
+// ═══════════════════════════════════════════
+socket.on('stats_update', s => {
+  setVal('sv-v',  s.vehicle_count,  'sc-v');
+  setVal('sv-a',  s.total_accidents,'sc-a');
+  setVal('sv-s',  s.avg_speed,      'sc-s');
+  setVal('sv-f',  s.live_fps??'—',  'sc-f');
+  setText('sv-ms',  `Max: ${s.max_speed} km/h`);
+  setText('sv-cong', `${s.congestion_level} traffic`);
+  setText('sv-dev',  s.device??'');
+  setText('hfps',    s.live_fps??'—');
+  setText('sv-src',  s.source_name??(s.source==='webcam'?'Live Camera':'Video'));
+
+  const tc = s.traffic_counts||{};
+  ['car','truck','motorcycle','bus'].forEach(t=>{
+    const el=document.getElementById(`bc-${t}`);
+    if(el) el.textContent=tc[t]??0;
+  });
+
+  const lvl = s.congestion_level||'Clear';
+  const pct  = {Clear:4,Moderate:50,Heavy:92}[lvl]||4;
+  const col  = {Clear:'var(--green)',Moderate:'var(--amber)',Heavy:'var(--red)'}[lvl];
+  document.getElementById('cong-fill').style.cssText=`width:${pct}%;background:${col}`;
+  setText('cong-val', lvl);
+
+  setText('vf-v',`Vehicles: ${s.vehicle_count}`);
+  setText('vf-a',`Incidents: ${s.total_accidents}`);
+
+  sBuf.shift(); sBuf.push(s.avg_speed);
+  spChart.data.datasets[0].data=[...sBuf]; spChart.update('none');
+});
+
+socket.on('accident_alert', inc => {
+  addIncident(inc);
+  showBanner(inc);
+  showToast(inc);
+  triggerFlash();
+  lastScore = inc.accident_score??75;
+});
+
+socket.on('incident_history', d => d.incidents.forEach(i=>addIncident(i,false)));
+
+socket.on('source_changed', d => {
+  setText('sv-src', d.filename??(d.source==='webcam'?'Live Camera':'Video'));
+  setText('vsrc-status', `✓ ${d.filename??d.source}`);
+  document.getElementById('ubar-wrap').classList.remove('show');
+});
+
+socket.on('upload_progress', d => {
+  document.getElementById('ubar-wrap').classList.add('show');
+  const pct = Math.min(99, Math.round(d.mb/200*100));
+  document.getElementById('ubar').style.width=pct+'%';
+  setText('vsrc-status', `Uploading... ${d.mb}MB`);
+});
+
+socket.on('incidents_cleared', () => {
+  document.getElementById('inc-list').innerHTML=
+    '<div class="empty-state" id="empty-msg">Log cleared<br>Monitoring...</div>';
+  incCount=0; setText('inc-badge','0 Events');
+  setText('sv-a','0'); setText('vf-a','Incidents: 0');
+});
+
+// Score decay animation
+setInterval(()=>{
+  if(lastScore>0){ lastScore=Math.max(0,lastScore-1.2); }
+  aBuf.shift(); aBuf.push(lastScore);
+  scChart.data.datasets[0].data=[...aBuf]; scChart.update('none');
+},250);
+
+// ═══════════════════════════════════════════
+//  INCIDENT RENDERING
+// ═══════════════════════════════════════════
+function addIncident(inc, prepend=true) {
+  document.getElementById('empty-msg')?.remove();
+  incCount++;
+  setText('inc-badge', `${incCount} Events`);
+
+  const ta  = inc.traffic||{};
+  const tc  = ta.traffic_counts||{};
+  const el  = document.createElement('div');
+  el.className='inc-item';
+  el.innerHTML=`
+    <div class="inc-top">
+      <span class="sev-badge sev-${inc.severity}">${inc.severity_label}</span>
+      <span class="inc-veh">${inc.vehicles_involved} vehicles</span>
+      <span class="inc-time">${inc.timestamp}</span>
+    </div>
+    <div class="inc-meta">
+      Score: ${inc.accident_score}% · Conf: ${inc.confidence}% · ${inc.date??''}<br>
+      📍 ${inc.location_name??'Unknown location'}<br>
+      🚗 ${ta.vehicle_count??0} on road · ${ta.congestion_level??'?'} · ${ta.avg_speed??0}km/h avg
+    </div>
+    <div style="display:flex;gap:5px;flex-wrap:wrap">
+      ${inc.maps_url?`<a class="ilink" href="${inc.maps_url}" target="_blank">Maps ↗</a>`:''}
+      ${inc.snapshot_url?`<a class="ilink amber" href="${inc.snapshot_url}" target="_blank">Snapshot</a>`:''}
+    </div>`;
+  const list=document.getElementById('inc-list');
+  if(prepend) list.insertBefore(el,list.firstChild);
+  else list.appendChild(el);
+}
+
+function showBanner(inc) {
+  setText('banner-msg',`ACCIDENT — ${inc.severity_label.toUpperCase()}`);
+  setText('banner-sev',`SCORE ${inc.accident_score}%`);
+  setText('banner-t', inc.timestamp);
+  document.getElementById('acc-border').classList.add('on');
+  document.getElementById('acc-banner').classList.add('on');
+  setTimeout(()=>{
+    document.getElementById('acc-border').classList.remove('on');
+    document.getElementById('acc-banner').classList.remove('on');
+  }, 9000);
+}
+
+function showToast(inc) {
+  const ta=inc.traffic||{};
+  setText('t-title',`🚨 ${inc.severity_label} Accident`);
+  document.getElementById('t-body').innerHTML=
+    `${inc.vehicles_involved} vehicles · Score: ${inc.accident_score}%<br>`+
+    `📍 ${inc.location_name??'Unknown'}<br>`+
+    `Traffic: ${ta.vehicle_count??0} · ${ta.congestion_level??'?'} · ${ta.avg_speed??0}km/h`;
+  document.getElementById('t-map').innerHTML=inc.maps_url
+    ?`<a class="ilink" href="${inc.maps_url}" target="_blank">Open Google Maps ↗</a>`:'';
+  const t=document.getElementById('toast');
+  t.classList.remove('on'); void t.offsetWidth; t.classList.add('on');
+  setTimeout(()=>t.classList.remove('on'),9000);
+}
+
+function triggerFlash() {
+  const o=document.getElementById('flash');
+  o.classList.remove('on'); void o.offsetWidth; o.classList.add('on');
+  setTimeout(()=>o.classList.remove('on'),700);
+}
+
+// ═══════════════════════════════════════════
+//  VIDEO CONTROLS
+// ═══════════════════════════════════════════
+function switchFeed(type, btn) {
+  document.querySelectorAll('.vtab').forEach(b=>b.classList.remove('active'));
+  btn.classList.add('active');
+  document.getElementById('vimg').src = type==='heatmap'?'/heatmap_feed':'/video_feed';
+}
+
+async function uploadVideo(input) {
+  const file=input.files[0]; if(!file) return;
+  setText('vsrc-status','Uploading...');
+  document.getElementById('ubar-wrap').classList.add('show');
+  document.getElementById('ubar').style.width='0%';
+  const fd=new FormData(); fd.append('video',file);
+  const xhr=new XMLHttpRequest();
+  xhr.upload.addEventListener('progress',e=>{
+    if(e.lengthComputable){
+      const p=Math.round(e.loaded/e.total*100);
+      document.getElementById('ubar').style.width=p+'%';
+      setText('vsrc-status',`Uploading ${p}%`);
+    }
+  });
+  xhr.addEventListener('load',()=>{
+    try{
+      const d=JSON.parse(xhr.responseText);
+      if(d.status==='ok'){
+        document.getElementById('ubar').style.width='100%';
+        setText('vsrc-status',`✓ ${d.file} (${d.size_mb}MB)`);
+        setTimeout(()=>document.getElementById('ubar-wrap').classList.remove('show'),2000);
+      } else {
+        setText('vsrc-status',`✗ ${d.error}`);
+      }
+    }catch(e){ setText('vsrc-status','✗ Upload failed'); }
+  });
+  xhr.open('POST','/upload_video'); xhr.send(fd);
+}
+
+async function useLocalPath() {
+  const path=document.getElementById('path-in').value.trim();
+  if(!path){ alert('Enter a file path first'); return; }
+  setText('vsrc-status','Switching...');
+  try{
+    const r=await fetch('/api/use_local_path',{method:'POST',
+      headers:{'Content-Type':'application/json'},body:JSON.stringify({path})});
+    const d=await r.json();
+    setText('vsrc-status', d.status==='ok'?`✓ ${d.file}`:`✗ ${d.error}`);
+  }catch(e){ setText('vsrc-status','✗ Error'); }
+}
+
+async function switchWebcam() {
+  await fetch('/api/switch_webcam');
+  setText('vsrc-status','✓ Webcam active');
+}
+
+async function fireTest() {
+  const r=await fetch('/api/test_alert');
+  const d=await r.json();
+  console.log('Test alert fired:', d);
+}
+
+async function clearAll() {
+  await fetch('/api/clear_incidents');
+}
+
+// ═══════════════════════════════════════════
+//  CLOCK + HEALTH POLL
+// ═══════════════════════════════════════════
+function setVal(id, val, scId) {
+  const el=document.getElementById(id);
+  if(!el||el.textContent===String(val)) return;
+  el.textContent=val;
+  if(scId){const s=document.getElementById(scId);s?.classList.remove('popping');void s?.offsetWidth;s?.classList.add('popping');}
+}
+function setText(id, val) {
+  const el=document.getElementById(id); if(el) el.textContent=val;
+}
+
+setInterval(()=>{
+  const n=new Date();
+  document.getElementById('hdr-time').textContent=
+    n.toLocaleTimeString('en-IN',{hour:'2-digit',minute:'2-digit',second:'2-digit',hour12:false});
+},1000);
+
+setInterval(async()=>{
+  try{
+    const d=await(await fetch('/api/health')).json();
+    setText('hframe',d.frame); setText('vf-fr',`Frame: ${d.frame}`);
+    setVal('sv-f',d.fps,'sc-f'); setText('hfps',d.fps);
+  }catch(e){}
+},1200);
+</script>
+</body>
+</html>

@@ -1,0 +1,20 @@
+# Sensitive files
+.env
+data/uploads/
+data/clips/
+static/snapshots/
+
+# Python
+__pycache__/
+*.pyc
+*.pyo
+venv/
+.venv/
+
+# Models (too large for GitHub)
+*.pt
+yolov8*.pt
+
+# OS
+.DS_Store
+Thumbs.db
